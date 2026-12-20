@@ -126,7 +126,7 @@ class ApplianceDailyEnergySensor(ApparatHelbredApplianceEntity, SensorEntity):
 
     _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
     _attr_device_class = SensorDeviceClass.ENERGY
-    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_state_class = SensorStateClass.TOTAL
     _attr_icon = "mdi:lightning-bolt-circle"
 
     def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str) -> None:
