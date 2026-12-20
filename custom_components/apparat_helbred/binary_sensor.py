@@ -22,8 +22,10 @@ async def async_setup_entry(
     """Set up binary sensor entities."""
     coordinator: ApparatHelbredCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[BinarySensorEntity] = [GlobalProblemBinarySensor(coordinator)]
-    for appliance_id in coordinator.analyzers:
+    for appliance_id, analyzer in coordinator.analyzers.items():
         entities.append(ApplianceAnomalyBinarySensor(coordinator, appliance_id))
+        if analyzer.config.cycle_kwh > 0:
+            entities.append(ApplianceCycleRunningBinarySensor(coordinator, appliance_id))
     async_add_entities(entities)
 
 
@@ -80,4 +82,35 @@ class ApplianceAnomalyBinarySensor(ApparatHelbredApplianceEntity, BinarySensorEn
             "anomaly_reason": ev.anomaly_reason,
             "is_snoozed": ev.is_snoozed,
             "snoozed_until": ev.snoozed_until,
+        }
+
+
+class ApplianceCycleRunningBinarySensor(ApparatHelbredApplianceEntity, BinarySensorEntity):
+    """Per-appliance running binary sensor with delay_off cooldown (when cycle_kwh > 0)."""
+
+    _attr_device_class = BinarySensorDeviceClass.RUNNING
+
+    def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str) -> None:
+        super().__init__(
+            coordinator,
+            appliance_id=appliance_id,
+            key="cycle_running",
+            platform="binary_sensor",
+            entity_slug="korer",
+        )
+
+    @property
+    def is_on(self) -> bool:
+        ev = self.evaluation
+        return bool(ev.cycle_running) if ev is not None else False
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        cfg = self.coordinator.analyzers[self._appliance_id].config
+        ev = self.evaluation
+        return {
+            "cycle_started_at": ev.cycle_started_at if ev is not None else None,
+            "delay_off_minutes": cfg.delay_off_minutes,
+            "running_entity": cfg.running_entity,
+            "switch_entity": cfg.switch_entity,
         }

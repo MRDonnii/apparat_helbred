@@ -48,13 +48,22 @@ class ApparatHelbredApplianceEntity(Entity):
     _attr_has_entity_name = True
     _attr_should_poll = False
 
-    def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str, key: str) -> None:
+    def __init__(
+        self,
+        coordinator: ApparatHelbredCoordinator,
+        appliance_id: str,
+        key: str,
+        platform: str | None = None,
+        entity_slug: str | None = None,
+    ) -> None:
         self.coordinator = coordinator
         self._appliance_id = appliance_id
         self._key = key
         analyzer = coordinator.analyzers[appliance_id]
         self._attr_unique_id = f"{coordinator.entry.entry_id}_{appliance_id}_{key}"
         self._attr_translation_key = key
+        if platform is not None and entity_slug is not None:
+            self.entity_id = f"{platform}.{DOMAIN}_{appliance_id}_{entity_slug}"
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, f"{coordinator.entry.entry_id}_{appliance_id}")},
             name=analyzer.config.name,

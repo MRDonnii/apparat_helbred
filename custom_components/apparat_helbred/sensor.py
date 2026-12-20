@@ -10,7 +10,7 @@ from homeassistant.const import PERCENTAGE, UnitOfEnergy
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, STATUS_OPTIONS
+from .const import CYCLE_STATUS_OPTIONS, DOMAIN, STATUS_OPTIONS
 from .coordinator import ApparatHelbredCoordinator
 from .entity import ApparatHelbredApplianceEntity, ApparatHelbredGlobalEntity
 
@@ -23,7 +23,7 @@ async def async_setup_entry(
     """Set up sensor entities."""
     coordinator: ApparatHelbredCoordinator = hass.data[DOMAIN][entry.entry_id]
     entities: list[SensorEntity] = [GlobalProblemsCountSensor(coordinator)]
-    for appliance_id in coordinator.analyzers:
+    for appliance_id, analyzer in coordinator.analyzers.items():
         entities.extend(
             [
                 ApplianceStatusSensor(coordinator, appliance_id),
@@ -31,6 +31,16 @@ async def async_setup_entry(
                 ApplianceDailyEnergySensor(coordinator, appliance_id),
             ]
         )
+        if analyzer.config.cycle_kwh > 0:
+            entities.extend(
+                [
+                    ApplianceCycleStatusSensor(coordinator, appliance_id),
+                    ApplianceEstimatedPriceSensor(coordinator, appliance_id),
+                    AppliancePriceNowSensor(coordinator, appliance_id),
+                    AppliancePriceRemainingSensor(coordinator, appliance_id),
+                    ApplianceEstimatedEndTimeSensor(coordinator, appliance_id),
+                ]
+            )
     async_add_entities(entities)
 
 
@@ -149,3 +159,122 @@ class ApplianceDailyEnergySensor(ApparatHelbredApplianceEntity, SensorEntity):
             "learning_complete": ev.learning_complete,
             "learning_progress_pct": ev.learning_progress_pct,
         }
+
+
+class ApplianceCycleStatusSensor(ApparatHelbredApplianceEntity, SensorEntity):
+    """Per-appliance cycle status sensor (Kører / Klar / Slukket)."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = CYCLE_STATUS_OPTIONS
+    _attr_icon = "mdi:state-machine"
+
+    def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str) -> None:
+        super().__init__(
+            coordinator,
+            appliance_id=appliance_id,
+            key="cycle_status",
+            platform="sensor",
+            entity_slug="status",
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        ev = self.evaluation
+        return ev.cycle_status if ev is not None else None
+
+
+class ApplianceEstimatedPriceSensor(ApparatHelbredApplianceEntity, SensorEntity):
+    """Per-appliance estimated full cycle price sensor (kr)."""
+
+    _attr_native_unit_of_measurement = "kr"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:cash"
+
+    def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str) -> None:
+        super().__init__(
+            coordinator,
+            appliance_id=appliance_id,
+            key="estimated_price",
+            platform="sensor",
+            entity_slug="estimeret_pris",
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        ev = self.evaluation
+        return ev.cycle_estimated_price if ev is not None else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        cfg = self.coordinator.analyzers[self._appliance_id].config
+        return {
+            "kwh_pr_koersel": cfg.cycle_kwh,
+            "varighed_min": cfg.cycle_duration_min,
+        }
+
+
+class AppliancePriceNowSensor(ApparatHelbredApplianceEntity, SensorEntity):
+    """Per-appliance accrued cycle price so far sensor (kr)."""
+
+    _attr_native_unit_of_measurement = "kr"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:cash-clock"
+
+    def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str) -> None:
+        super().__init__(
+            coordinator,
+            appliance_id=appliance_id,
+            key="price_now",
+            platform="sensor",
+            entity_slug="pris_nu",
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        ev = self.evaluation
+        return ev.cycle_price_now if ev is not None else None
+
+
+class AppliancePriceRemainingSensor(ApparatHelbredApplianceEntity, SensorEntity):
+    """Per-appliance remaining cycle price sensor (kr)."""
+
+    _attr_native_unit_of_measurement = "kr"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 2
+    _attr_icon = "mdi:cash-fast"
+
+    def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str) -> None:
+        super().__init__(
+            coordinator,
+            appliance_id=appliance_id,
+            key="price_remaining",
+            platform="sensor",
+            entity_slug="pris_tilbage",
+        )
+
+    @property
+    def native_value(self) -> float | None:
+        ev = self.evaluation
+        return ev.cycle_price_remaining if ev is not None else None
+
+
+class ApplianceEstimatedEndTimeSensor(ApparatHelbredApplianceEntity, SensorEntity):
+    """Per-appliance estimated cycle end time sensor (HH:MM or '—')."""
+
+    _attr_icon = "mdi:clock-end"
+
+    def __init__(self, coordinator: ApparatHelbredCoordinator, appliance_id: str) -> None:
+        super().__init__(
+            coordinator,
+            appliance_id=appliance_id,
+            key="estimated_end_time",
+            platform="sensor",
+            entity_slug="estimeret_sluttid",
+        )
+
+    @property
+    def native_value(self) -> str | None:
+        ev = self.evaluation
+        return ev.cycle_estimated_end_time if ev is not None else None

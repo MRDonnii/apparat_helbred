@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from custom_components.apparat_helbred.const import (
     APPLIANCE_TYPE_FREEZER,
+    APPLIANCE_TYPE_OTHER,
     ATTR_APPLIANCE_ID,
     ATTR_DURATION_MINUTES,
     CONF_ACTIVE_THRESHOLD_W,
@@ -18,6 +20,9 @@ from custom_components.apparat_helbred.const import (
     CONF_APPLIANCE_TYPE,
     CONF_APPLIANCES,
     CONF_CONSUMPTION_INCREASE_PCT,
+    CONF_CYCLE_DURATION_MIN,
+    CONF_CYCLE_KWH,
+    CONF_DELAY_OFF_MINUTES,
     CONF_LEARNING_DAYS,
     CONF_MAX_CONTINUOUS_RUN_MINUTES,
     CONF_MAX_IDLE_HOURS,
@@ -25,9 +30,15 @@ from custom_components.apparat_helbred.const import (
     CONF_NOTIFY_SERVICES,
     CONF_PERSISTENT_NOTIFICATION,
     CONF_POWER_ENTITY,
+    CONF_PRICE_ENTITY,
     CONF_QUIET_END,
     CONF_QUIET_HOURS_ENABLED,
     CONF_QUIET_START,
+    CONF_RUNNING_ENTITY,
+    CONF_SWITCH_ENTITY,
+    CYCLE_STATUS_OFF,
+    CYCLE_STATUS_READY,
+    CYCLE_STATUS_RUNNING,
     DOMAIN,
     SERVICE_RESET_BASELINE,
     SERVICE_SNOOZE_APPLIANCE,
@@ -162,3 +173,126 @@ def test_quiet_hours_helper() -> None:
     # Same-day window 13:00 -> 15:00
     assert is_in_quiet_hours(datetime(2026, 1, 1, 14, 0, tzinfo=tz), True, "13:00:00", "15:00:00") is True
     assert is_in_quiet_hours(datetime(2026, 1, 1, 16, 0, tzinfo=tz), True, "13:00:00", "15:00:00") is False
+
+
+async def test_cycle_entities_not_created_when_cycle_kwh_zero(hass: HomeAssistant) -> None:
+    """Appliances without cycle_kwh > 0 must not expose cycle/price entities."""
+    hass.states.async_set("sensor.freezer_box_power", "50.0", {"unit_of_measurement": "W"})
+    entry = _make_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert hass.states.get("binary_sensor.apparat_helbred_freezer_box_korer") is None
+    assert hass.states.get("sensor.apparat_helbred_freezer_box_status") is None
+    assert hass.states.get("sensor.apparat_helbred_freezer_box_estimeret_pris") is None
+    assert hass.states.get("sensor.apparat_helbred_freezer_box_pris_nu") is None
+    assert hass.states.get("sensor.apparat_helbred_freezer_box_pris_tilbage") is None
+    assert hass.states.get("sensor.apparat_helbred_freezer_box_estimeret_sluttid") is None
+
+
+async def test_cycle_and_price_entities_lifecycle(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Verify cycle running, delay_off, price sensors, end time, and switch-off status."""
+    hass.states.async_set("sensor.electricity_price", "2.50", {"unit_of_measurement": "kr/kWh"})
+    hass.states.async_set("sensor.washer_power", "1.0", {"unit_of_measurement": "W"})
+    hass.states.async_set("binary_sensor.washer_running", "off")
+    hass.states.async_set("switch.washer_plug", "on")
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={
+            CONF_APPLIANCES: [
+                {
+                    CONF_APPLIANCE_ID: "washer",
+                    CONF_APPLIANCE_NAME: "Washer",
+                    CONF_APPLIANCE_TYPE: APPLIANCE_TYPE_OTHER,
+                    CONF_POWER_ENTITY: "sensor.washer_power",
+                    CONF_RUNNING_ENTITY: "binary_sensor.washer_running",
+                    CONF_SWITCH_ENTITY: "switch.washer_plug",
+                    CONF_ACTIVE_THRESHOLD_W: 10.0,
+                    CONF_MAX_CONTINUOUS_RUN_MINUTES: 0,
+                    CONF_MAX_IDLE_HOURS: 0,
+                    CONF_CONSUMPTION_INCREASE_PCT: 25.0,
+                    CONF_MAX_POWER_W: 0,
+                    CONF_LEARNING_DAYS: 3,
+                    CONF_CYCLE_KWH: 2.0,
+                    CONF_CYCLE_DURATION_MIN: 120,
+                    CONF_DELAY_OFF_MINUTES: 2,
+                }
+            ],
+            CONF_PRICE_ENTITY: "sensor.electricity_price",
+            CONF_NOTIFY_SERVICES: "",
+            CONF_PERSISTENT_NOTIFICATION: False,
+            CONF_QUIET_HOURS_ENABLED: False,
+            CONF_QUIET_START: "22:00:00",
+            CONF_QUIET_END: "07:00:00",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Initial idle state
+    assert hass.states.get("binary_sensor.apparat_helbred_washer_korer").state == "off"
+    assert hass.states.get("sensor.apparat_helbred_washer_status").state == CYCLE_STATUS_READY
+    est_state = hass.states.get("sensor.apparat_helbred_washer_estimeret_pris")
+    assert float(est_state.state) == 5.0
+    assert est_state.attributes["kwh_pr_koersel"] == 2.0
+    assert est_state.attributes["varighed_min"] == 120
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_nu").state) == 0.0
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_tilbage").state) == 0.0
+    assert hass.states.get("sensor.apparat_helbred_washer_estimeret_sluttid").state == "—"
+
+    # Start cycle via external running sensor
+    start_utc = dt_util.utcnow()
+    hass.states.async_set("binary_sensor.washer_running", "on")
+    await hass.async_block_till_done()
+
+    assert hass.states.get("binary_sensor.apparat_helbred_washer_korer").state == "on"
+    assert hass.states.get("sensor.apparat_helbred_washer_status").state == CYCLE_STATUS_RUNNING
+    expected_end = dt_util.as_local(start_utc + timedelta(minutes=120)).strftime("%H:%M")
+    assert hass.states.get("sensor.apparat_helbred_washer_estimeret_sluttid").state == expected_end
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_tilbage").state) == 5.0
+
+    # Advance 60 minutes (halfway through 120 min cycle)
+    freezer.tick(timedelta(minutes=60))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_nu").state) == 2.5
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_tilbage").state) == 2.5
+
+    # Price entity updates -> price sensors recalculate immediately
+    hass.states.async_set("sensor.electricity_price", "3.00", {"unit_of_measurement": "kr/kWh"})
+    await hass.async_block_till_done()
+    assert float(hass.states.get("sensor.apparat_helbred_washer_estimeret_pris").state) == 6.0
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_nu").state) == 3.0
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_tilbage").state) == 3.0
+
+    # Stop external running -> delay_off keeps korer ON for 2 minutes, then turns OFF
+    hass.states.async_set("binary_sensor.washer_running", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.apparat_helbred_washer_korer").state == "on"
+
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.apparat_helbred_washer_korer").state == "on"
+
+    freezer.tick(timedelta(minutes=1, seconds=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.apparat_helbred_washer_korer").state == "off"
+    assert hass.states.get("sensor.apparat_helbred_washer_status").state == CYCLE_STATUS_READY
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_nu").state) == 0.0
+    assert float(hass.states.get("sensor.apparat_helbred_washer_pris_tilbage").state) == 0.0
+    assert hass.states.get("sensor.apparat_helbred_washer_estimeret_sluttid").state == "—"
+
+    # Turn smart plug switch off -> status becomes Slukket
+    hass.states.async_set("switch.washer_plug", "off")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.apparat_helbred_washer_status").state == CYCLE_STATUS_OFF
+    assert hass.states.get("binary_sensor.apparat_helbred_washer_korer").state == "off"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)

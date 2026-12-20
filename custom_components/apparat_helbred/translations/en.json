@@ -8,7 +8,9 @@
           "name": "Appliance name",
           "appliance_type": "Appliance type",
           "power_entity": "Power sensor (W)",
-          "energy_entity": "Energy sensor (kWh, optional)"
+          "energy_entity": "Energy sensor (kWh, optional)",
+          "running_entity": "External running sensor (optional)",
+          "switch_entity": "Smart plug switch (optional)"
         }
       },
       "thresholds": {
@@ -20,7 +22,10 @@
           "max_idle_hours": "Max idle time (hours, 0 = off)",
           "consumption_increase_pct": "Increase above baseline (%)",
           "max_power_w": "Max peak power (W, 0 = off)",
-          "learning_days": "Learning period (days)"
+          "learning_days": "Learning period (days)",
+          "cycle_kwh": "Expected energy per full cycle (kWh, 0 = off)",
+          "cycle_duration_min": "Expected cycle duration (min)",
+          "delay_off_minutes": "Delay off before cycle stops (min)"
         }
       },
       "notifications": {
@@ -31,7 +36,8 @@
           "persistent_notification": "Show persistent notification in Home Assistant",
           "quiet_hours_enabled": "Enable quiet hours for external notifications",
           "quiet_start": "Quiet hours start",
-          "quiet_end": "Quiet hours end"
+          "quiet_end": "Quiet hours end",
+          "price_entity": "Electricity price sensor (kr/kWh, optional)"
         }
       }
     },
@@ -60,7 +66,9 @@
           "name": "Appliance name",
           "appliance_type": "Appliance type",
           "power_entity": "Power sensor (W)",
-          "energy_entity": "Energy sensor (kWh, optional)"
+          "energy_entity": "Energy sensor (kWh, optional)",
+          "running_entity": "External running sensor (optional)",
+          "switch_entity": "Smart plug switch (optional)"
         }
       },
       "add_thresholds": {
@@ -71,7 +79,10 @@
           "max_idle_hours": "Max idle time (hours, 0 = off)",
           "consumption_increase_pct": "Increase above baseline (%)",
           "max_power_w": "Max peak power (W, 0 = off)",
-          "learning_days": "Learning period (days)"
+          "learning_days": "Learning period (days)",
+          "cycle_kwh": "Expected energy per full cycle (kWh, 0 = off)",
+          "cycle_duration_min": "Expected cycle duration (min)",
+          "delay_off_minutes": "Delay off before cycle stops (min)"
         }
       },
       "edit_appliance": {
@@ -87,12 +98,17 @@
           "appliance_type": "Appliance type",
           "power_entity": "Power sensor (W)",
           "energy_entity": "Energy sensor (kWh, optional)",
+          "running_entity": "External running sensor (optional)",
+          "switch_entity": "Smart plug switch (optional)",
           "active_threshold_w": "Active threshold (W)",
           "max_continuous_run_minutes": "Max continuous run time (min, 0 = off)",
           "max_idle_hours": "Max idle time (hours, 0 = off)",
           "consumption_increase_pct": "Increase above baseline (%)",
           "max_power_w": "Max peak power (W, 0 = off)",
-          "learning_days": "Learning period (days)"
+          "learning_days": "Learning period (days)",
+          "cycle_kwh": "Expected energy per full cycle (kWh, 0 = off)",
+          "cycle_duration_min": "Expected cycle duration (min)",
+          "delay_off_minutes": "Delay off before cycle stops (min)"
         }
       },
       "remove_appliance": {
@@ -102,13 +118,14 @@
         }
       },
       "notifications": {
-        "title": "Notifications and quiet hours",
+        "title": "Notifications, quiet hours and electricity price",
         "data": {
           "notify_services": "Notification services (comma-separated)",
           "persistent_notification": "Show persistent notification in Home Assistant",
           "quiet_hours_enabled": "Enable quiet hours for external notifications",
           "quiet_start": "Quiet hours start",
-          "quiet_end": "Quiet hours end"
+          "quiet_end": "Quiet hours end",
+          "price_entity": "Electricity price sensor (kr/kWh, optional)"
         }
       }
     },
@@ -137,6 +154,9 @@
       },
       "appliance_anomaly": {
         "name": "Anomaly"
+      },
+      "cycle_running": {
+        "name": "Running"
       }
     },
     "sensor": {
@@ -159,6 +179,21 @@
       },
       "appliance_daily_energy": {
         "name": "Estimated daily energy"
+      },
+      "cycle_status": {
+        "name": "Cycle status"
+      },
+      "estimated_price": {
+        "name": "Estimated price"
+      },
+      "price_now": {
+        "name": "Price now"
+      },
+      "price_remaining": {
+        "name": "Price remaining"
+      },
+      "estimated_end_time": {
+        "name": "Estimated end time"
       }
     },
     "button": {

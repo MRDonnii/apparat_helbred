@@ -22,6 +22,9 @@ from .const import (
     CONF_APPLIANCE_TYPE,
     CONF_APPLIANCES,
     CONF_CONSUMPTION_INCREASE_PCT,
+    CONF_CYCLE_DURATION_MIN,
+    CONF_CYCLE_KWH,
+    CONF_DELAY_OFF_MINUTES,
     CONF_ENERGY_ENTITY,
     CONF_LEARNING_DAYS,
     CONF_MAX_CONTINUOUS_RUN_MINUTES,
@@ -30,9 +33,15 @@ from .const import (
     CONF_NOTIFY_SERVICES,
     CONF_PERSISTENT_NOTIFICATION,
     CONF_POWER_ENTITY,
+    CONF_PRICE_ENTITY,
     CONF_QUIET_END,
     CONF_QUIET_HOURS_ENABLED,
     CONF_QUIET_START,
+    CONF_RUNNING_ENTITY,
+    CONF_SWITCH_ENTITY,
+    DEFAULT_CYCLE_DURATION_MIN,
+    DEFAULT_CYCLE_KWH,
+    DEFAULT_DELAY_OFF_MINUTES,
     DEFAULT_NOTIFY_SERVICES,
     DEFAULT_PERSISTENT_NOTIFICATION,
     DEFAULT_QUIET_END,
@@ -80,8 +89,32 @@ def _appliance_basic_schema(defaults: dict[str, Any] | None = None) -> vol.Schem
             ): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="sensor", device_class="energy")
             ),
+            vol.Optional(
+                CONF_RUNNING_ENTITY,
+                description={"suggested_value": d.get(CONF_RUNNING_ENTITY) or None},
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="binary_sensor")
+            ),
+            vol.Optional(
+                CONF_SWITCH_ENTITY,
+                description={"suggested_value": d.get(CONF_SWITCH_ENTITY) or None},
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="switch")
+            ),
         }
     )
+
+
+def _normalize_cycle_fields(data: dict[str, Any]) -> dict[str, Any]:
+    """Normalize numeric cycle fields from NumberSelector floats to clean types."""
+    normalized = dict(data)
+    if CONF_CYCLE_KWH in normalized and normalized[CONF_CYCLE_KWH] is not None:
+        normalized[CONF_CYCLE_KWH] = float(normalized[CONF_CYCLE_KWH])
+    if CONF_CYCLE_DURATION_MIN in normalized and normalized[CONF_CYCLE_DURATION_MIN] is not None:
+        normalized[CONF_CYCLE_DURATION_MIN] = max(0, int(round(float(normalized[CONF_CYCLE_DURATION_MIN]))))
+    if CONF_DELAY_OFF_MINUTES in normalized and normalized[CONF_DELAY_OFF_MINUTES] is not None:
+        normalized[CONF_DELAY_OFF_MINUTES] = max(0, int(round(float(normalized[CONF_DELAY_OFF_MINUTES]))))
+    return normalized
 
 
 def _appliance_thresholds_schema(appliance_type: str, defaults: dict[str, Any] | None = None) -> vol.Schema:
@@ -125,6 +158,28 @@ def _appliance_thresholds_schema(appliance_type: str, defaults: dict[str, Any] |
             ): selector.NumberSelector(
                 selector.NumberSelectorConfig(min=1, max=30, step=1, unit_of_measurement="d", mode="box")
             ),
+            vol.Optional(
+                CONF_CYCLE_KWH,
+                default=d.get(CONF_CYCLE_KWH, DEFAULT_CYCLE_KWH),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=50, step=0.05, unit_of_measurement="kWh", mode="box")
+            ),
+            vol.Optional(
+                CONF_CYCLE_DURATION_MIN,
+                default=d.get(CONF_CYCLE_DURATION_MIN, DEFAULT_CYCLE_DURATION_MIN),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=1440, step=1, unit_of_measurement="min", mode="box")
+            ),
+            vol.Optional(
+                CONF_DELAY_OFF_MINUTES,
+                default=(
+                    d.get(CONF_DELAY_OFF_MINUTES)
+                    if d.get(CONF_DELAY_OFF_MINUTES) is not None
+                    else DEFAULT_DELAY_OFF_MINUTES
+                ),
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(min=0, max=60, step=1, unit_of_measurement="min", mode="box")
+            ),
         }
     )
 
@@ -153,6 +208,12 @@ def _notifications_schema(defaults: dict[str, Any] | None = None) -> vol.Schema:
                 CONF_QUIET_END,
                 default=d.get(CONF_QUIET_END, DEFAULT_QUIET_END),
             ): selector.TimeSelector(),
+            vol.Optional(
+                CONF_PRICE_ENTITY,
+                description={"suggested_value": d.get(CONF_PRICE_ENTITY) or None},
+            ): selector.EntitySelector(
+                selector.EntitySelectorConfig(domain="sensor")
+            ),
         }
     )
 
@@ -182,6 +243,8 @@ class ApparatHelbredConfigFlow(ConfigFlow, domain=DOMAIN):
                     CONF_APPLIANCE_TYPE: user_input[CONF_APPLIANCE_TYPE],
                     CONF_POWER_ENTITY: user_input[CONF_POWER_ENTITY],
                     CONF_ENERGY_ENTITY: user_input.get(CONF_ENERGY_ENTITY) or "",
+                    CONF_RUNNING_ENTITY: user_input.get(CONF_RUNNING_ENTITY) or None,
+                    CONF_SWITCH_ENTITY: user_input.get(CONF_SWITCH_ENTITY) or None,
                 }
                 return await self.async_step_thresholds()
 
@@ -194,7 +257,7 @@ class ApparatHelbredConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_thresholds(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Step 2: Configure thresholds for the first appliance."""
         if user_input is not None:
-            self._draft_appliance.update(user_input)
+            self._draft_appliance.update(_normalize_cycle_fields(user_input))
             return await self.async_step_notifications()
 
         appliance_type = self._draft_appliance.get(CONF_APPLIANCE_TYPE, APPLIANCE_TYPE_OTHER)
@@ -215,6 +278,7 @@ class ApparatHelbredConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_QUIET_HOURS_ENABLED: user_input.get(CONF_QUIET_HOURS_ENABLED, DEFAULT_QUIET_HOURS_ENABLED),
                 CONF_QUIET_START: user_input.get(CONF_QUIET_START, DEFAULT_QUIET_START),
                 CONF_QUIET_END: user_input.get(CONF_QUIET_END, DEFAULT_QUIET_END),
+                CONF_PRICE_ENTITY: user_input.get(CONF_PRICE_ENTITY) or None,
             }
             return self.async_create_entry(title=NAME, data=data)
 
@@ -270,6 +334,8 @@ class ApparatHelbredOptionsFlow(OptionsFlow):
                     CONF_APPLIANCE_TYPE: user_input[CONF_APPLIANCE_TYPE],
                     CONF_POWER_ENTITY: user_input[CONF_POWER_ENTITY],
                     CONF_ENERGY_ENTITY: user_input.get(CONF_ENERGY_ENTITY) or "",
+                    CONF_RUNNING_ENTITY: user_input.get(CONF_RUNNING_ENTITY) or None,
+                    CONF_SWITCH_ENTITY: user_input.get(CONF_SWITCH_ENTITY) or None,
                 }
                 return await self.async_step_add_thresholds()
 
@@ -284,7 +350,7 @@ class ApparatHelbredOptionsFlow(OptionsFlow):
         if user_input is not None:
             cfg = self._current_config()
             appliances = list(cfg.get(CONF_APPLIANCES, []))
-            self._draft_appliance.update(user_input)
+            self._draft_appliance.update(_normalize_cycle_fields(user_input))
             appliances.append(self._draft_appliance)
             cfg[CONF_APPLIANCES] = appliances
             return self.async_create_entry(title="", data=cfg)
@@ -334,9 +400,11 @@ class ApparatHelbredOptionsFlow(OptionsFlow):
             else:
                 updated = {
                     **target,
-                    **user_input,
+                    **_normalize_cycle_fields(user_input),
                     CONF_APPLIANCE_NAME: name,
                     CONF_ENERGY_ENTITY: user_input.get(CONF_ENERGY_ENTITY) or "",
+                    CONF_RUNNING_ENTITY: user_input.get(CONF_RUNNING_ENTITY) or None,
+                    CONF_SWITCH_ENTITY: user_input.get(CONF_SWITCH_ENTITY) or None,
                 }
                 cfg[CONF_APPLIANCES] = [
                     updated if a.get(CONF_APPLIANCE_ID) == self._selected_appliance_id else a
@@ -385,6 +453,7 @@ class ApparatHelbredOptionsFlow(OptionsFlow):
         cfg = self._current_config()
         if user_input is not None:
             cfg.update(user_input)
+            cfg[CONF_PRICE_ENTITY] = user_input.get(CONF_PRICE_ENTITY) or None
             return self.async_create_entry(title="", data=cfg)
 
         return self.async_show_form(

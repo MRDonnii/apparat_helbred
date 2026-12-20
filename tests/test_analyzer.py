@@ -7,6 +7,10 @@ from datetime import UTC, datetime, timedelta
 from custom_components.apparat_helbred.analyzer import ApplianceAnalyzer, ApplianceConfig
 from custom_components.apparat_helbred.const import (
     APPLIANCE_TYPE_FREEZER,
+    APPLIANCE_TYPE_OTHER,
+    CYCLE_STATUS_OFF,
+    CYCLE_STATUS_READY,
+    CYCLE_STATUS_RUNNING,
     STATUS_CONTINUOUS_RUN,
     STATUS_HIGH_CONSUMPTION,
     STATUS_HIGH_POWER,
@@ -173,3 +177,102 @@ def test_snooze_and_reset_baseline_and_persistence() -> None:
     # Reset baseline clears learned data
     restored.reset_baseline()
     assert restored.evaluate(t + timedelta(minutes=65)).learning_complete is False
+
+
+def test_cycle_running_delay_off_and_switch_off() -> None:
+    """Verify cycle running detection, delay_off_minutes cooldown, and switch_is_off status."""
+    cfg = ApplianceConfig(
+        appliance_id="washer",
+        name="Washer",
+        appliance_type=APPLIANCE_TYPE_OTHER,
+        power_entity="sensor.washer_power",
+        running_entity="binary_sensor.washer_running",
+        switch_entity="switch.washer_plug",
+        active_threshold_w=10.0,
+        cycle_kwh=2.0,
+        cycle_duration_min=120,
+        delay_off_minutes=2,
+    )
+    analyzer = ApplianceAnalyzer(cfg)
+    t0 = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+
+    # Idle with switch on -> Klar
+    ev0 = analyzer.record_sample(t0, power_w=1.0, external_running=False, switch_is_off=False, price=2.5)
+    assert ev0.cycle_running is False
+    assert ev0.cycle_status == CYCLE_STATUS_READY
+
+    # Start via external_running while power is low
+    t1 = t0 + timedelta(minutes=5)
+    ev1 = analyzer.record_sample(t1, power_w=2.0, external_running=True, switch_is_off=False, price=2.5)
+    assert ev1.cycle_running is True
+    assert ev1.cycle_status == CYCLE_STATUS_RUNNING
+    assert ev1.cycle_started_at == t1.isoformat()
+
+    # Drop below threshold and external_running=False -> still running during 2 min delay_off
+    t2 = t1 + timedelta(minutes=10)
+    ev2 = analyzer.record_sample(t2, power_w=1.0, external_running=False, switch_is_off=False, price=2.5)
+    assert ev2.cycle_running is True
+    assert ev2.cycle_started_at == t1.isoformat()
+
+    t3 = t2 + timedelta(minutes=1)
+    ev3 = analyzer.evaluate(t3)
+    assert ev3.cycle_running is True
+
+    # After 2 minutes delay_off -> stops
+    t4 = t2 + timedelta(minutes=2)
+    ev4 = analyzer.evaluate(t4)
+    assert ev4.cycle_running is False
+    assert ev4.cycle_status == CYCLE_STATUS_READY
+    assert ev4.cycle_started_at is None
+
+    # Switch turned off -> Slukket immediately even if running_entity were on
+    t5 = t4 + timedelta(minutes=1)
+    ev5 = analyzer.record_sample(t5, power_w=100.0, external_running=True, switch_is_off=True, price=2.5)
+    assert ev5.cycle_running is False
+    assert ev5.cycle_status == CYCLE_STATUS_OFF
+
+
+def test_cycle_price_and_estimated_end_time() -> None:
+    """Verify cycle price calculations, estimated end time, and persistence round-trip."""
+    cfg = ApplianceConfig(
+        appliance_id="dishwasher",
+        name="Dishwasher",
+        appliance_type=APPLIANCE_TYPE_OTHER,
+        power_entity="sensor.dishwasher_power",
+        active_threshold_w=10.0,
+        cycle_kwh=1.5,
+        cycle_duration_min=120,
+        delay_off_minutes=2,
+    )
+    analyzer = ApplianceAnalyzer(cfg)
+    t_start = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)
+
+    # Not running: estimeret_pris still calculated, pris_nu/tilbage = 0, sluttid = "—"
+    ev_idle = analyzer.record_sample(t_start, power_w=0.0, price=2.0)
+    assert ev_idle.cycle_estimated_price == 3.0
+    assert ev_idle.cycle_price_now == 0.0
+    assert ev_idle.cycle_price_remaining == 0.0
+    assert ev_idle.cycle_estimated_end_time == "—"
+
+    # Start running at t_start + 10m
+    run_start = t_start + timedelta(minutes=10)
+    ev_start = analyzer.record_sample(run_start, power_w=1200.0, price=2.0)
+    assert ev_start.cycle_running is True
+    assert ev_start.cycle_estimated_price == 3.0
+    assert ev_start.cycle_price_now == 0.0
+    assert ev_start.cycle_price_remaining == 3.0
+    assert ev_start.cycle_estimated_end_time != "—"
+
+    # Halfway (60 min of 120 min) -> 50% of 3.0 kr = 1.5 kr
+    ev_mid = analyzer.record_sample(run_start + timedelta(minutes=60), power_w=1000.0, price=2.0)
+    assert ev_mid.cycle_price_now == 1.5
+    assert ev_mid.cycle_price_remaining == 1.5
+
+    # Persistence round-trip keeps cycle start time and progress
+    saved = analyzer.to_dict()
+    restored = ApplianceAnalyzer(cfg)
+    restored.restore_from_dict(saved)
+    ev_late = restored.evaluate(run_start + timedelta(minutes=150), price=2.0)
+    assert ev_late.cycle_running is True
+    assert ev_late.cycle_price_now == 3.0
+    assert ev_late.cycle_price_remaining == 0.0

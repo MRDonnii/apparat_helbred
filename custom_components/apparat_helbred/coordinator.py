@@ -7,10 +7,14 @@ from datetime import datetime, time, timedelta
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, State, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_point_in_time,
+    async_track_state_change_event,
+    async_track_time_interval,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -19,6 +23,7 @@ from .const import (
     CONF_APPLIANCES,
     CONF_NOTIFY_SERVICES,
     CONF_PERSISTENT_NOTIFICATION,
+    CONF_PRICE_ENTITY,
     CONF_QUIET_END,
     CONF_QUIET_HOURS_ENABLED,
     CONF_QUIET_START,
@@ -105,6 +110,7 @@ class ApparatHelbredCoordinator:
         self.signal_name = f"{SIGNAL_UPDATE}_{entry.entry_id}"
         self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, f"{STORAGE_KEY}_{entry.entry_id}")
         self._unsubs: list[CALLBACK_TYPE] = []
+        self._delay_off_unsubs: dict[str, CALLBACK_TYPE] = {}
         self._last_save: datetime | None = None
 
         self.analyzers: dict[str, ApplianceAnalyzer] = {}
@@ -159,6 +165,12 @@ class ApparatHelbredCoordinator:
         return str(cfg.get(CONF_QUIET_END, DEFAULT_QUIET_END))
 
     @property
+    def price_entity(self) -> str | None:
+        cfg = self._merged_config()
+        raw = cfg.get(CONF_PRICE_ENTITY)
+        return str(raw) if raw else None
+
+    @property
     def active_alarms(self) -> list[dict[str, Any]]:
         """Return structured list of currently active appliance alarms."""
         alarms: list[dict[str, Any]] = []
@@ -195,11 +207,17 @@ class ApparatHelbredCoordinator:
                         analyzer.restore_from_dict(app_states[app_id])
 
         tracked_entities: list[str] = []
+        if self.price_entity:
+            tracked_entities.append(self.price_entity)
         for analyzer in self.analyzers.values():
-            if analyzer.config.power_entity:
-                tracked_entities.append(analyzer.config.power_entity)
-            if analyzer.config.energy_entity:
-                tracked_entities.append(analyzer.config.energy_entity)
+            for ent in (
+                analyzer.config.power_entity,
+                analyzer.config.energy_entity,
+                analyzer.config.running_entity,
+                analyzer.config.switch_entity,
+            ):
+                if ent and ent not in tracked_entities:
+                    tracked_entities.append(ent)
 
         if tracked_entities:
             self._unsubs.append(
@@ -221,6 +239,9 @@ class ApparatHelbredCoordinator:
         while self._unsubs:
             unsub = self._unsubs.pop()
             unsub()
+        for unsub in self._delay_off_unsubs.values():
+            unsub()
+        self._delay_off_unsubs.clear()
         await self._async_save(force=True)
 
     @callback
@@ -229,21 +250,62 @@ class ApparatHelbredCoordinator:
         if not entity_id:
             return
         now = dt_util.utcnow()
-        affected = [
-            app_id
-            for app_id, analyzer in self.analyzers.items()
-            if entity_id in (analyzer.config.power_entity, analyzer.config.energy_entity)
-        ]
+        affected: list[str] = []
+        if entity_id == self.price_entity:
+            affected = [
+                app_id for app_id, analyzer in self.analyzers.items() if analyzer.config.cycle_kwh > 0
+            ]
+        else:
+            affected = [
+                app_id
+                for app_id, analyzer in self.analyzers.items()
+                if entity_id
+                in (
+                    analyzer.config.power_entity,
+                    analyzer.config.energy_entity,
+                    analyzer.config.running_entity,
+                    analyzer.config.switch_entity,
+                )
+            ]
         if affected:
             self.hass.async_create_task(self.async_evaluate_appliances(affected, now=now))
 
     async def _async_on_timer(self, now: datetime) -> None:
         await self.async_evaluate_all(now=now, force_save=False)
 
-    def _read_sensor_values(self, analyzer: ApplianceAnalyzer) -> tuple[float | None, float | None]:
+    def _read_price(self) -> float:
+        if not self.price_entity:
+            return 0.0
+        val = _parse_float(self.hass.states.get(self.price_entity))
+        return val if val is not None else 0.0
+
+    def _read_sensor_values(
+        self, analyzer: ApplianceAnalyzer
+    ) -> tuple[float | None, float | None, bool | None, bool]:
         power_state = self.hass.states.get(analyzer.config.power_entity) if analyzer.config.power_entity else None
         energy_state = self.hass.states.get(analyzer.config.energy_entity) if analyzer.config.energy_entity else None
-        return _parse_float(power_state), _parse_float(energy_state)
+        running_state = (
+            self.hass.states.get(analyzer.config.running_entity) if analyzer.config.running_entity else None
+        )
+        switch_state = self.hass.states.get(analyzer.config.switch_entity) if analyzer.config.switch_entity else None
+        external_running = (running_state.state == STATE_ON) if running_state is not None else None
+        switch_is_off = switch_state is not None and switch_state.state == STATE_OFF
+        return _parse_float(power_state), _parse_float(energy_state), external_running, switch_is_off
+
+    def _update_delay_off_timer(self, app_id: str, analyzer: ApplianceAnalyzer) -> None:
+        existing_unsub = self._delay_off_unsubs.pop(app_id, None)
+        if existing_unsub is not None:
+            existing_unsub()
+        deadline = analyzer.cycle_cooldown_deadline
+        if deadline is None:
+            return
+
+        @callback
+        def _on_delay_off(fired_at: datetime) -> None:
+            self._delay_off_unsubs.pop(app_id, None)
+            self.hass.async_create_task(self.async_evaluate_appliances([app_id], now=fired_at))
+
+        self._delay_off_unsubs[app_id] = async_track_point_in_time(self.hass, _on_delay_off, deadline)
 
     async def async_evaluate_all(self, now: datetime | None = None, force_save: bool = False) -> None:
         """Sample and evaluate all configured appliances."""
@@ -258,15 +320,24 @@ class ApparatHelbredCoordinator:
     ) -> None:
         """Sample and evaluate the given appliances, handle alerts, and notify entities."""
         ts = now or dt_util.utcnow()
+        price = self._read_price()
         newly_triggered: list[ApplianceEvaluation] = []
 
         for app_id in appliance_ids:
             analyzer = self.analyzers.get(app_id)
             if analyzer is None:
                 continue
-            power_w, energy_kwh = self._read_sensor_values(analyzer)
-            evaluation = analyzer.record_sample(ts, power_w=power_w, energy_kwh=energy_kwh)
+            power_w, energy_kwh, external_running, switch_is_off = self._read_sensor_values(analyzer)
+            evaluation = analyzer.record_sample(
+                ts,
+                power_w=power_w,
+                energy_kwh=energy_kwh,
+                external_running=external_running,
+                switch_is_off=switch_is_off,
+                price=price,
+            )
             self.evaluations[app_id] = evaluation
+            self._update_delay_off_timer(app_id, analyzer)
 
             prev_anomalies = self._last_notified_anomalies.get(app_id, ())
             curr_anomalies = tuple(evaluation.anomalies)

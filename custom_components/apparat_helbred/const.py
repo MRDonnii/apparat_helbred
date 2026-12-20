@@ -21,6 +21,7 @@ STORAGE_VERSION = 1
 CONF_APPLIANCES = "appliances"
 CONF_NOTIFY_SERVICES = "notify_services"
 CONF_PERSISTENT_NOTIFICATION = "persistent_notification"
+CONF_PRICE_ENTITY = "price_entity"
 CONF_QUIET_HOURS_ENABLED = "quiet_hours_enabled"
 CONF_QUIET_START = "quiet_start"
 CONF_QUIET_END = "quiet_end"
@@ -37,6 +38,11 @@ CONF_MAX_IDLE_HOURS = "max_idle_hours"
 CONF_CONSUMPTION_INCREASE_PCT = "consumption_increase_pct"
 CONF_MAX_POWER_W = "max_power_w"
 CONF_LEARNING_DAYS = "learning_days"
+CONF_CYCLE_KWH = "cycle_kwh"
+CONF_CYCLE_DURATION_MIN = "cycle_duration_min"
+CONF_RUNNING_ENTITY = "running_entity"
+CONF_SWITCH_ENTITY = "switch_entity"
+CONF_DELAY_OFF_MINUTES = "delay_off_minutes"
 
 # Appliance types
 APPLIANCE_TYPE_FREEZER = "freezer"
@@ -78,6 +84,20 @@ DEFAULT_QUIET_START = "22:00:00"
 DEFAULT_QUIET_END = "07:00:00"
 DEFAULT_LEARNING_DAYS = 3
 DEFAULT_SNOOZE_MINUTES = 60
+DEFAULT_CYCLE_KWH = 0.0
+DEFAULT_CYCLE_DURATION_MIN = 0
+DEFAULT_DELAY_OFF_MINUTES = 2
+
+# Cycle status values
+CYCLE_STATUS_RUNNING = "Kører"
+CYCLE_STATUS_READY = "Klar"
+CYCLE_STATUS_OFF = "Slukket"
+
+CYCLE_STATUS_OPTIONS: list[str] = [
+    CYCLE_STATUS_RUNNING,
+    CYCLE_STATUS_READY,
+    CYCLE_STATUS_OFF,
+]
 
 # Presets per appliance type
 APPLIANCE_PRESETS: dict[str, dict[str, float | int]] = {

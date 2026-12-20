@@ -8,7 +8,9 @@
           "name": "Apparatnavn",
           "appliance_type": "Apparattype",
           "power_entity": "Watt-sensor (W)",
-          "energy_entity": "Energi-sensor (kWh, valgfri)"
+          "energy_entity": "Energi-sensor (kWh, valgfri)",
+          "running_entity": "Ekstern kørsels-sensor (valgfri)",
+          "switch_entity": "Strømstik-switch (valgfri)"
         }
       },
       "thresholds": {
@@ -20,7 +22,10 @@
           "max_idle_hours": "Maks. inaktiv tid (timer, 0 = fra)",
           "consumption_increase_pct": "Stigning over baseline (%)",
           "max_power_w": "Maks. tilladt spidseffekt (W, 0 = fra)",
-          "learning_days": "Indlæringsperiode (dage)"
+          "learning_days": "Indlæringsperiode (dage)",
+          "cycle_kwh": "Forventet forbrug pr. hel kørsel (kWh, 0 = fra)",
+          "cycle_duration_min": "Forventet varighed pr. kørsel (min)",
+          "delay_off_minutes": "Efterløb før kørsel stoppes (min)"
         }
       },
       "notifications": {
@@ -31,7 +36,8 @@
           "persistent_notification": "Vis vedvarende notifikation i Home Assistant",
           "quiet_hours_enabled": "Aktivér stille-timer for eksterne notifikationer",
           "quiet_start": "Stille-timer start",
-          "quiet_end": "Stille-timer slut"
+          "quiet_end": "Stille-timer slut",
+          "price_entity": "Elpris-sensor (kr/kWh, valgfri)"
         }
       }
     },
@@ -60,7 +66,9 @@
           "name": "Apparatnavn",
           "appliance_type": "Apparattype",
           "power_entity": "Watt-sensor (W)",
-          "energy_entity": "Energi-sensor (kWh, valgfri)"
+          "energy_entity": "Energi-sensor (kWh, valgfri)",
+          "running_entity": "Ekstern kørsels-sensor (valgfri)",
+          "switch_entity": "Strømstik-switch (valgfri)"
         }
       },
       "add_thresholds": {
@@ -71,7 +79,10 @@
           "max_idle_hours": "Maks. inaktiv tid (timer, 0 = fra)",
           "consumption_increase_pct": "Stigning over baseline (%)",
           "max_power_w": "Maks. tilladt spidseffekt (W, 0 = fra)",
-          "learning_days": "Indlæringsperiode (dage)"
+          "learning_days": "Indlæringsperiode (dage)",
+          "cycle_kwh": "Forventet forbrug pr. hel kørsel (kWh, 0 = fra)",
+          "cycle_duration_min": "Forventet varighed pr. kørsel (min)",
+          "delay_off_minutes": "Efterløb før kørsel stoppes (min)"
         }
       },
       "edit_appliance": {
@@ -87,12 +98,17 @@
           "appliance_type": "Apparattype",
           "power_entity": "Watt-sensor (W)",
           "energy_entity": "Energi-sensor (kWh, valgfri)",
+          "running_entity": "Ekstern kørsels-sensor (valgfri)",
+          "switch_entity": "Strømstik-switch (valgfri)",
           "active_threshold_w": "Aktiv-tærskel (W)",
           "max_continuous_run_minutes": "Maks. kontinuerlig køretid (min, 0 = fra)",
           "max_idle_hours": "Maks. inaktiv tid (timer, 0 = fra)",
           "consumption_increase_pct": "Stigning over baseline (%)",
           "max_power_w": "Maks. tilladt spidseffekt (W, 0 = fra)",
-          "learning_days": "Indlæringsperiode (dage)"
+          "learning_days": "Indlæringsperiode (dage)",
+          "cycle_kwh": "Forventet forbrug pr. hel kørsel (kWh, 0 = fra)",
+          "cycle_duration_min": "Forventet varighed pr. kørsel (min)",
+          "delay_off_minutes": "Efterløb før kørsel stoppes (min)"
         }
       },
       "remove_appliance": {
@@ -102,13 +118,14 @@
         }
       },
       "notifications": {
-        "title": "Notifikationer og stille-timer",
+        "title": "Notifikationer, stille-timer og elpris",
         "data": {
           "notify_services": "Notifikations-services (kommasepareret)",
           "persistent_notification": "Vis vedvarende notifikation i Home Assistant",
           "quiet_hours_enabled": "Aktivér stille-timer for eksterne notifikationer",
           "quiet_start": "Stille-timer start",
-          "quiet_end": "Stille-timer slut"
+          "quiet_end": "Stille-timer slut",
+          "price_entity": "Elpris-sensor (kr/kWh, valgfri)"
         }
       }
     },
@@ -137,6 +154,9 @@
       },
       "appliance_anomaly": {
         "name": "Anomali"
+      },
+      "cycle_running": {
+        "name": "Kører"
       }
     },
     "sensor": {
@@ -159,6 +179,21 @@
       },
       "appliance_daily_energy": {
         "name": "Estimeret dagsforbrug"
+      },
+      "cycle_status": {
+        "name": "Cyklusstatus"
+      },
+      "estimated_price": {
+        "name": "Estimeret pris"
+      },
+      "price_now": {
+        "name": "Pris nu"
+      },
+      "price_remaining": {
+        "name": "Pris tilbage"
+      },
+      "estimated_end_time": {
+        "name": "Estimeret sluttid"
       }
     },
     "button": {
