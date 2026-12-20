@@ -1,10 +1,31 @@
-![Apparat- & Kompressor-Helbredsvagt](assets/apparat-helbred-banner.svg)
+![Apparat- & Kompressor-Helbredsvagt logo](assets/logo.png)
+
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg?style=for-the-badge)](https://hacs.xyz/)
+[![CI](https://img.shields.io/github/actions/workflow/status/MRDonnii/apparat_helbred/ci.yml?branch=main&style=for-the-badge&label=CI)](https://github.com/MRDonnii/apparat_helbred/actions/workflows/ci.yml)
+[![GitHub Release](https://img.shields.io/github/v/release/MRDonnii/apparat_helbred?include_prereleases&style=for-the-badge)](https://github.com/MRDonnii/apparat_helbred/releases)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-Integration-18BCF2.svg?style=for-the-badge&logo=home-assistant&logoColor=white)](https://www.home-assistant.io/)
 
 # Apparat- & Kompressor-Helbredsvagt
 
-En 100 % lokal og generisk Home Assistant HACS-integration, der overvåger husholdnings- og tekniske apparater via deres **watt-sensor (W)** og valgfri **energi-sensor (kWh)**.
+**Apparat- & Kompressor-Helbredsvagt** er en 100 % lokal Home Assistant-integration (HACS), der overvåger husholdnings- og tekniske apparater via effektmåling (`W`), lærer deres normale cyklusmønster og advarer tidligt ved fejl.
 
-Integrationen lærer automatisk hvert apparats normale kompressor- og driftsmønster (duty cycle, køretid, pausetid og dagligt forbrug) og advarer tidligt ved begyndende fejl — fx en fryserlåge på klem, en defekt kompressor, tilstøvet kondensator eller unormal spidseffekt.
+---
+
+## Hvad gør den & hvad bruges den til?
+
+En kummefryser på klem, en defekt termostat i køleskabet eller en kompressor der er ved at stå af viser sig næsten altid i strømforbruget — længe før maden tør op eller sikringen går.
+
+- **Lærer automatisk hvad der er normalt:** Registrerer tænd/sluk-cyklusser, duty cycle (%), typisk køretid/pausetid og dagligt kWh-forbrug pr. apparat.
+- **Tidlig advarsel mod dyre fejl:** Slår alarm ved konstant drift (fx fryserlåge på klem), kortcykling (defekt startrelæ/kompressor) eller unormalt stilstand/strømsvigt.
+- **Virker med almindelige smart-stik:** Alt hvad du behøver er en effektmåler i Watt (fx Zigbee/Wi-Fi smart plug eller Shelly).
+- **Hvem er den til?** Alle der vil beskytte fryser, køleskab, varmepumpe, affugter eller poolpumpe mod dyre nedbrud og skjult strømspild.
+
+## Tilhørende dashboard-kort
+
+Integrationen har sit eget skræddersyede Lovelace-kort i kortpakken **[MRDonnii/ha-smart-home-cards](https://github.com/MRDonnii/ha-smart-home-cards)** (installeres nemt via HACS):
+
+- **Dedikeret kort:** `custom:ha-apparat-helbred-card` — viser live-status, nøgletal og hurtige betjeningsknapper i et gennemført, mobilvenligt design.
+- **Samlet hus-overblik (`custom:ha-hus-helbred-card`):** Indgår også som en del af det samlede sundheds- og driftsoverblik i `ha-smart-home-cards`, så du kan se husets tilstand på ét kort.
 
 ---
 
