@@ -1,0 +1,170 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Apparat- & Kompressor-Helbredsvagt",
+        "description": "Tilføj det første apparat, som skal overvåges. Du kan senere tilføje, redigere eller fjerne apparater under Indstillinger.",
+        "data": {
+          "name": "Apparatnavn",
+          "appliance_type": "Apparattype",
+          "power_entity": "Watt-sensor (W)",
+          "energy_entity": "Energi-sensor (kWh, valgfri)"
+        }
+      },
+      "thresholds": {
+        "title": "Grænseværdier for apparat",
+        "description": "Standardværdier er valgt ud fra apparattypen og kan tilpasses efter behov.",
+        "data": {
+          "active_threshold_w": "Aktiv-tærskel (W)",
+          "max_continuous_run_minutes": "Maks. kontinuerlig køretid (min, 0 = fra)",
+          "max_idle_hours": "Maks. inaktiv tid (timer, 0 = fra)",
+          "consumption_increase_pct": "Stigning over baseline (%)",
+          "max_power_w": "Maks. tilladt spidseffekt (W, 0 = fra)",
+          "learning_days": "Indlæringsperiode (dage)"
+        }
+      },
+      "notifications": {
+        "title": "Notifikationer og stille-timer",
+        "description": "Vælg hvordan du vil advares ved apparat- eller kompressorfejl.",
+        "data": {
+          "notify_services": "Notifikations-services (kommasepareret, fx notify.mobile_app_telefon)",
+          "persistent_notification": "Vis vedvarende notifikation i Home Assistant",
+          "quiet_hours_enabled": "Aktivér stille-timer for eksterne notifikationer",
+          "quiet_start": "Stille-timer start",
+          "quiet_end": "Stille-timer slut"
+        }
+      }
+    },
+    "error": {
+      "name_required": "Angiv et navn på apparatet."
+    },
+    "abort": {
+      "single_instance_allowed": "Apparat- & Kompressor-Helbredsvagt er allerede opsat. Brug Indstillinger til at tilføje flere apparater."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Apparat- & Kompressor-Helbredsvagt",
+        "description": "Administrér overvågede apparater og notifikationer.",
+        "menu_options": {
+          "add_appliance": "Tilføj apparat",
+          "edit_appliance": "Redigér apparat",
+          "remove_appliance": "Fjern apparat",
+          "notifications": "Notifikationer og stille-timer"
+        }
+      },
+      "add_appliance": {
+        "title": "Tilføj nyt apparat",
+        "data": {
+          "name": "Apparatnavn",
+          "appliance_type": "Apparattype",
+          "power_entity": "Watt-sensor (W)",
+          "energy_entity": "Energi-sensor (kWh, valgfri)"
+        }
+      },
+      "add_thresholds": {
+        "title": "Grænseværdier for nyt apparat",
+        "data": {
+          "active_threshold_w": "Aktiv-tærskel (W)",
+          "max_continuous_run_minutes": "Maks. kontinuerlig køretid (min, 0 = fra)",
+          "max_idle_hours": "Maks. inaktiv tid (timer, 0 = fra)",
+          "consumption_increase_pct": "Stigning over baseline (%)",
+          "max_power_w": "Maks. tilladt spidseffekt (W, 0 = fra)",
+          "learning_days": "Indlæringsperiode (dage)"
+        }
+      },
+      "edit_appliance": {
+        "title": "Vælg apparat at redigere",
+        "data": {
+          "id": "Apparat"
+        }
+      },
+      "edit_appliance_details": {
+        "title": "Redigér apparat",
+        "data": {
+          "name": "Apparatnavn",
+          "appliance_type": "Apparattype",
+          "power_entity": "Watt-sensor (W)",
+          "energy_entity": "Energi-sensor (kWh, valgfri)",
+          "active_threshold_w": "Aktiv-tærskel (W)",
+          "max_continuous_run_minutes": "Maks. kontinuerlig køretid (min, 0 = fra)",
+          "max_idle_hours": "Maks. inaktiv tid (timer, 0 = fra)",
+          "consumption_increase_pct": "Stigning over baseline (%)",
+          "max_power_w": "Maks. tilladt spidseffekt (W, 0 = fra)",
+          "learning_days": "Indlæringsperiode (dage)"
+        }
+      },
+      "remove_appliance": {
+        "title": "Fjern apparat",
+        "data": {
+          "id": "Apparat der skal fjernes"
+        }
+      },
+      "notifications": {
+        "title": "Notifikationer og stille-timer",
+        "data": {
+          "notify_services": "Notifikations-services (kommasepareret)",
+          "persistent_notification": "Vis vedvarende notifikation i Home Assistant",
+          "quiet_hours_enabled": "Aktivér stille-timer for eksterne notifikationer",
+          "quiet_start": "Stille-timer start",
+          "quiet_end": "Stille-timer slut"
+        }
+      }
+    },
+    "error": {
+      "name_required": "Angiv et navn på apparatet."
+    },
+    "abort": {
+      "no_appliances": "Der er ingen konfigurerede apparater endnu."
+    }
+  },
+  "selector": {
+    "appliance_type": {
+      "options": {
+        "freezer": "Fryser",
+        "fridge": "Køleskab",
+        "heat_pump": "Varmepumpe",
+        "pool_pump": "Poolpumpe",
+        "other": "Andet apparat"
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "global_problem": {
+        "name": "Problem"
+      },
+      "appliance_anomaly": {
+        "name": "Anomali"
+      }
+    },
+    "sensor": {
+      "global_problems": {
+        "name": "Aktive problemer"
+      },
+      "appliance_status": {
+        "name": "Status",
+        "state": {
+          "ok": "OK",
+          "learning": "Indlærer",
+          "continuous_run": "Kontinuerlig drift",
+          "idle_too_long": "Inaktiv for længe",
+          "high_consumption": "Højt strømforbrug",
+          "high_power": "Unormal spidseffekt"
+        }
+      },
+      "appliance_duty_cycle": {
+        "name": "Duty cycle"
+      },
+      "appliance_daily_energy": {
+        "name": "Estimeret dagsforbrug"
+      }
+    },
+    "button": {
+      "reset_baseline": {
+        "name": "Nulstil baseline"
+      }
+    }
+  }
+}

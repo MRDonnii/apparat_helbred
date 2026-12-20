@@ -1,0 +1,33 @@
+reset_baseline:
+  name: Nulstil baseline
+  description: Nulstiller indlært strømforbrugs-baseline og daglig historik for ét eller alle apparater.
+  fields:
+    appliance_id:
+      name: Apparat-ID
+      description: ID på det apparat, der skal nulstilles. Udelad for at nulstille alle apparater.
+      required: false
+      example: fryser_bryggers
+      selector:
+        text:
+
+snooze_appliance:
+  name: Sæt apparatalarm på pause (snooze)
+  description: Undertrykker alarmer og notifikationer for et apparat i et valgt antal minutter.
+  fields:
+    appliance_id:
+      name: Apparat-ID
+      description: ID på apparatet, der skal sættes på pause.
+      required: true
+      example: fryser_bryggers
+      selector:
+        text:
+    duration_minutes:
+      name: Varighed (minutter)
+      description: Antal minutter alarmen sættes på pause.
+      required: false
+      default: 60
+      selector:
+        number:
+          min: 1
+          max: 10080
+          unit_of_measurement: min
